@@ -89,6 +89,7 @@ describe('connectors', () => {
     const { fn, calls } = mockFetch(async (req) => {
       if (req.method === 'System.Login') {
         const login = (await restorePayload(req.params, PayloadFormat.Encoded)) as { clientPublicKey: string };
+        expect(login).toMatchObject({ companyId: 'DEMO', userId: 'demo', password: 'secret' });
         const spki = Uint8Array.from(
           atob(login.clientPublicKey.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '')),
           (c) => c.charCodeAt(0),
@@ -117,6 +118,9 @@ describe('connectors', () => {
               accessToken: '11111111-2222-3333-4444-555555555555',
               apiEncryptionKey: btoa(String.fromCharCode(...wrapped)),
               expiredAt: '2026-09-04T00:00:00.0000000Z',
+              company: { companyId: 'DEMO', companyName: 'Demo Company' },
+              capabilities: { Employee: 'Read, Update' },
+              userRowId: '22222222-3333-4444-5555-666666666666',
             },
             PayloadFormat.Encoded,
             WireTypeNames.LoginResponse,
@@ -135,10 +139,14 @@ describe('connectors', () => {
     });
 
     const client = clientWith(fn);
-    const login = await client.system.login('demo', 'secret');
+    const login = await client.system.login('DEMO', 'demo', 'secret');
 
     expect(login.accessToken).toBe('11111111-2222-3333-4444-555555555555');
     expect(client.transport.accessToken).toBe(login.accessToken);
+    // The session is already in the company, with nothing more to call.
+    expect(login.company?.companyName).toBe('Demo Company');
+    expect(login.capabilities).toEqual({ Employee: 'Read, Update' });
+    expect(login.userRowId).toBe('22222222-3333-4444-5555-666666666666');
     expect(client.transport.hasEncryptionKey).toBe(true);
 
     // Login itself goes out Encoded — there is no session key yet, that call is what fetches it.
@@ -147,6 +155,40 @@ describe('connectors', () => {
     // Everything after it encrypts without the caller asking.
     await client.form('Employee').getList();
     expect(calls[1]!.params.format).toBe(PayloadFormat.Encrypted);
+  });
+
+  it('refuses the two-argument login of earlier versions before sending anything', async () => {
+    const { fn, calls } = mockFetch(() => ({}));
+    const login = clientWith(fn).system.login as unknown as (...args: string[]) => Promise<unknown>;
+
+    // Sent as it is, the password would travel, and be logged, as the user id.
+    await expect(login('demo', 'secret')).rejects.toThrow(/company id/);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('changes the password encrypted, or encoded when the session has no key', async () => {
+    const sessionKey = new Uint8Array(64).map((_, i) => i);
+    const { fn, calls } = mockFetch(async (req) => ({
+      jsonrpc: '2.0',
+      id: req.id,
+      result: await buildPayload({}, req.params.format, WireTypeNames.ChangePasswordResponse, sessionKey, {
+        direction: PayloadDirection.Response,
+        method: req.method,
+      }),
+    }));
+    const client = clientWith(fn);
+
+    await client.system.changePassword('old', 'new');
+    client.transport.setEncryptionKey(sessionKey);
+    await client.system.changePassword('old', 'new');
+
+    expect(calls.map((c) => c.method)).toEqual(['System.ChangePassword', 'System.ChangePassword']);
+    expect(calls.map((c) => c.params.format)).toEqual([PayloadFormat.Encoded, PayloadFormat.Encrypted]);
+    expect(calls[0]!.params.type).toBe(WireTypeNames.ChangePasswordRequest);
+    expect(await restorePayload(calls[0]!.params, PayloadFormat.Encoded)).toEqual({
+      currentPassword: 'old',
+      newPassword: 'new',
+    });
   });
 
   it('refuses a login response without an access token rather than signing in anonymously', async () => {
@@ -159,7 +201,7 @@ describe('connectors', () => {
 
     const client = clientWith(fn);
 
-    await expect(client.system.login('demo', 'secret')).rejects.toThrow(/no access token/);
+    await expect(client.system.login('DEMO', 'demo', 'secret')).rejects.toThrow(/no access token/);
     expect(client.transport.accessToken).toBeNull();
   });
 
@@ -377,7 +419,7 @@ describe('connectors', () => {
 
     expect(client.timeZone).toBe('UTC');
 
-    await client.system.login('demo', 'secret');
+    await client.system.login('DEMO', 'demo', 'secret');
     expect(client.timeZone).toBe('Asia/Tokyo');
     expect(client.formatDateTime(instant, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })).toBe(
       '00:09',

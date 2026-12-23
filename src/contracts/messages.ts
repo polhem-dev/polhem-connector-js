@@ -94,6 +94,17 @@ export type PermissionActions = 'None' | 'Create' | 'Read' | 'Update' | 'Delete'
 
 export type SortDirection = 'Asc' | 'Desc';
 
+export interface AddOperatorRequest {
+  operatorId?: string;
+  operatorName?: string;
+  parameters?: Parameter[];
+  password?: string;
+}
+
+export interface AddOperatorResponse {
+  parameters?: Parameter[];
+}
+
 export interface AllowedCurrencyItem {
   code?: string;
 }
@@ -124,6 +135,26 @@ export interface CashRoundingItem {
   unit?: number;
 }
 
+export interface ChangeOperatorPasswordRequest {
+  currentPassword?: string;
+  newPassword?: string;
+  parameters?: Parameter[];
+}
+
+export interface ChangeOperatorPasswordResponse {
+  parameters?: Parameter[];
+}
+
+export interface ChangePasswordRequest {
+  currentPassword?: string;
+  newPassword?: string;
+  parameters?: Parameter[];
+}
+
+export interface ChangePasswordResponse {
+  parameters?: Parameter[];
+}
+
 export interface CompanyInfo {
   allowedCurrencies?: AllowedCurrencyItem[];
   cashRounding?: CashRoundingItem[];
@@ -133,6 +164,11 @@ export interface CompanyInfo {
   customizeId?: string;
   defaultCurrency?: string;
   numberFormats?: NumberFormatItem[];
+}
+
+export interface CompanyListItem {
+  companyId?: string;
+  companyName?: string;
 }
 
 export interface CreateApiKeyRequest {
@@ -151,6 +187,7 @@ export interface CreateApiKeyResponse {
 }
 
 export interface CreateSessionRequest {
+  companyId?: string;
   expiresIn: number;
   parameters?: Parameter[];
   userId?: string;
@@ -195,17 +232,13 @@ export interface DepartmentTree {
   roots?: DepartmentNode[];
 }
 
-export interface EnterCompanyRequest {
-  companyId?: string;
+export interface DisableOperatorRequest {
+  operatorId?: string;
   parameters?: Parameter[];
 }
 
-export interface EnterCompanyResponse {
-  capabilities?: Record<string, PermissionActions>;
-  company?: CompanyInfo;
-  employeeRowId?: string;
+export interface DisableOperatorResponse {
   parameters?: Parameter[];
-  userRowId?: string;
 }
 
 export interface ExecFuncRequest {
@@ -275,6 +308,15 @@ export interface GetApiAnomalySummaryRequest {
   toUtc?: string;
 }
 
+export interface GetAuditCompaniesRequest {
+  parameters?: Parameter[];
+}
+
+export interface GetAuditCompaniesResponse {
+  companies?: CompanyListItem[];
+  parameters?: Parameter[];
+}
+
 export interface GetChangeDetailRequest {
   parameters?: Parameter[];
   sysRowId?: string;
@@ -313,6 +355,26 @@ export interface GetCommonConfigurationRequest {
 export interface GetCommonConfigurationResponse {
   commonConfiguration?: string;
   parameters?: Parameter[];
+}
+
+export interface GetCrossCompanyApiAnomalyLogRequest {
+  companyId?: string;
+  fromUtc?: string;
+  kind?: AnomalyKind;
+  paging?: PagingOptions;
+  parameters?: Parameter[];
+  toUtc?: string;
+  userId?: string;
+}
+
+export interface GetCrossCompanyLoginLogRequest {
+  companyId?: string;
+  event?: LoginEvent;
+  fromUtc?: string;
+  paging?: PagingOptions;
+  parameters?: Parameter[];
+  toUtc?: string;
+  userId?: string;
 }
 
 export interface GetCustomizePluginSettingsRequest {
@@ -463,14 +525,6 @@ export interface GetUserQueriesResponse {
   table?: DataTable;
 }
 
-export interface LeaveCompanyRequest {
-  parameters?: Parameter[];
-}
-
-export interface LeaveCompanyResponse {
-  parameters?: Parameter[];
-}
-
 export interface ListApiKeysRequest {
   parameters?: Parameter[];
 }
@@ -482,6 +536,7 @@ export interface ListApiKeysResponse {
 
 export interface LoginRequest {
   clientPublicKey?: string;
+  companyId?: string;
   parameters?: Parameter[];
   password?: string;
   userId?: string;
@@ -490,12 +545,17 @@ export interface LoginRequest {
 export interface LoginResponse {
   accessToken?: string;
   apiEncryptionKey?: string;
+  capabilities?: Record<string, PermissionActions>;
+  company?: CompanyInfo;
   culture?: string;
+  employeeRowId?: string;
   expiredAt?: string;
   parameters?: Parameter[];
+  programCapabilities?: Record<string, PermissionActions>;
   timeZone?: string;
   userId?: string;
   userName?: string;
+  userRowId?: string;
 }
 
 export interface LogoutRequest {
@@ -509,6 +569,24 @@ export interface LogoutResponse {
 export interface NumberFormatItem {
   decimals?: number;
   kind?: NumberKind;
+}
+
+export interface OperatorLoginRequest {
+  clientPublicKey?: string;
+  operatorId?: string;
+  parameters?: Parameter[];
+  password?: string;
+}
+
+export interface OperatorLoginResponse {
+  accessToken?: string;
+  apiEncryptionKey?: string;
+  culture?: string;
+  expiredAt?: string;
+  operatorId?: string;
+  operatorName?: string;
+  parameters?: Parameter[];
+  timeZone?: string;
 }
 
 export interface PagingInfo {
@@ -551,6 +629,26 @@ export interface RecordFieldChange {
   rowKey?: string;
   rowState?: ChangeKind;
   tableName?: string;
+}
+
+export interface ResetOperatorPasswordRequest {
+  operatorId?: string;
+  parameters?: Parameter[];
+  password?: string;
+}
+
+export interface ResetOperatorPasswordResponse {
+  parameters?: Parameter[];
+}
+
+export interface ResetUserPasswordRequest {
+  newPassword?: string;
+  parameters?: Parameter[];
+  rowId?: string;
+}
+
+export interface ResetUserPasswordResponse {
+  parameters?: Parameter[];
 }
 
 export interface SaveCustomizePluginSettingsRequest {
@@ -631,18 +729,6 @@ export interface SetDefaultUserQueryRequest {
 export interface SetDefaultUserQueryResponse {
   defaultRowId?: string;
   parameters?: Parameter[];
-}
-
-export interface SetDeploymentAdminRequest {
-  isDeploymentAdmin?: boolean;
-  parameters?: Parameter[];
-  userId?: string;
-}
-
-export interface SetDeploymentAdminResponse {
-  isDeploymentAdmin?: boolean;
-  parameters?: Parameter[];
-  userId?: string;
 }
 
 export interface SortField {

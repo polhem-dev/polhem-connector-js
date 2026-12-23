@@ -13,8 +13,7 @@ export type DateTimeFormatOptions = Omit<Intl.DateTimeFormatOptions, 'timeZone'>
  *
  * ```ts
  * const client = new PolhemClient({ endpoint: 'https://host/api', apiKey: '…' });
- * await client.system.login('demo', 'secret');
- * await client.system.enterCompany('DEMO');
+ * await client.system.login('DEMO', 'demo', 'secret');
  * const employees = await client.form('Employee').getList();
  * ```
  *

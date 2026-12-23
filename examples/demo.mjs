@@ -14,7 +14,7 @@ import { PolhemClient, addRow, setCell } from '@polhem/connector';
  * @property {string} apiKey Sent as `X-Api-Key` on every call.
  * @property {string} user
  * @property {string} password
- * @property {string} companyId The company whose data the form calls read and write.
+ * @property {string} companyId The company to sign in to, whose data the form calls read and write.
  */
 
 /**
@@ -30,14 +30,14 @@ export async function runDemo(options, log) {
   const ping = await client.system.ping();
   log(`Server is ${ping.status}.`);
 
-  // Signs in and installs the session key; every call after this is encrypted without being asked.
-  const login = await client.system.login(options.user, options.password);
+  // Form data belongs to a company, and so does a session: signing in names the company.
+  // It also installs the session key; every call after this is encrypted without being asked.
+  const login = await client.system.login(options.companyId, options.user, options.password);
   const expires = login.expiredAt ? client.formatDateTime(new Date(login.expiredAt)) : 'never';
-  log(`Signed in as ${login.userName ?? options.user} (${client.timeZone}); the session expires ${expires}.`);
-
-  // Form data belongs to a company, so enter one before calling a form.
-  const { company } = await client.system.enterCompany(options.companyId);
-  log(`Entered ${company?.companyName ?? options.companyId}.`);
+  log(
+    `Signed in to ${login.company?.companyName ?? options.companyId} as ${login.userName ?? options.user} ` +
+      `(${client.timeZone}); the session expires ${expires}.`,
+  );
 
   try {
     await walkThroughStaff(client, log);

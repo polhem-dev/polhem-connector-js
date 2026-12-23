@@ -6,10 +6,9 @@ Two small programs that use this package the way an application would: one for N
 the same walk-through, in [`demo.mjs`](demo.mjs):
 
 1. `System.Ping`, without signing in.
-2. Sign in, which installs the session key; every call after it is encrypted.
-3. Enter a company, which form calls need.
-4. List the `Staff` form.
-5. Create a staff record with a phone number, read it back, rename it and add a second phone, then delete it, so the
+2. Sign in to a company, which installs the session key; every call after it is encrypted.
+3. List the `Staff` form.
+4. Create a staff record with a phone number, read it back, rename it and add a second phone, then delete it, so the
    demo database stays as it was.
 
 They import `@polhem/connector` by name, which resolves to this repository's build, so the code reads as it would in
