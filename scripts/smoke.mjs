@@ -2,13 +2,14 @@
  * Smoke test against a running backend.
  *
  * Not part of `npm test` — it needs a server, and the unit tests are deliberately offline. Run it
- * after starting the framework's quick-start host:
+ * after starting the framework's Northwind host:
  *
- *   dotnet run --project samples/QuickStart.Server   # in the polhem checkout
+ *   dotnet run --project apps/Polhem.Northwind/Polhem.Northwind.Server   # in the polhem checkout
  *   npm run smoke
  *
- * The sample signs in `demo` / `demo` without stored credentials. Point the script at another host
- * with `POLHEM_ENDPOINT`, `POLHEM_API_KEY`, `POLHEM_USER`, `POLHEM_PASSWORD` and `POLHEM_PROG_ID`.
+ * Northwind seeds the user `demo` / `demo` in the company `northwind`. Point the script at another
+ * host with `POLHEM_ENDPOINT`, `POLHEM_API_KEY`, `POLHEM_COMPANY`, `POLHEM_USER`, `POLHEM_PASSWORD`
+ * and `POLHEM_PROG_ID`.
  */
 import {
   AuthenticationRequiredError,
@@ -20,11 +21,12 @@ import {
   WireTypeNames,
 } from '../dist/index.js';
 
-const ENDPOINT = process.env.POLHEM_ENDPOINT ?? 'http://localhost:5050/api';
-const API_KEY = process.env.POLHEM_API_KEY ?? 'quickstart-demo';
+const ENDPOINT = process.env.POLHEM_ENDPOINT ?? 'http://localhost:5100/api';
+const API_KEY = process.env.POLHEM_API_KEY ?? 'northwind-demo';
+const COMPANY = process.env.POLHEM_COMPANY ?? 'northwind';
 const USER = process.env.POLHEM_USER ?? 'demo';
 const PASSWORD = process.env.POLHEM_PASSWORD ?? 'demo';
-const PROG_ID = process.env.POLHEM_PROG_ID ?? 'Staff';
+const PROG_ID = process.env.POLHEM_PROG_ID ?? 'Order';
 
 function checkPing(label, result) {
   if (result?.status !== 'ok') {
@@ -67,11 +69,35 @@ try {
   console.log(`✓ Before sign-in — AuthenticationRequiredError (${error.code}): ${error.message}`);
 }
 
-const login = await client.system.login(USER, PASSWORD);
+// An unknown company is refused like a wrong password, so a caller cannot learn which companies exist.
+// The wrong password goes to a user id that does not exist, which keeps the real one clear of a lockout.
+const refusals = [];
+for (const [companyId, userId] of [
+  [`no-such-company-${crypto.randomUUID()}`, USER],
+  [COMPANY, `no-such-user-${crypto.randomUUID()}`],
+]) {
+  try {
+    await client.system.login(companyId, userId, PASSWORD);
+  } catch (error) {
+    if (!(error instanceof JsonRpcError)) throw error;
+    refusals.push(`${error.code} ${error.message}`);
+    continue;
+  }
+  throw new Error(`login('${companyId}', '${userId}'): expected a JsonRpcError, got a session`);
+}
+if (refusals[0] !== refusals[1]) {
+  throw new Error(`login: an unknown company answered "${refusals[0]}", wrong credentials "${refusals[1]}"`);
+}
+console.log(`✓ Unknown company — refused like wrong credentials: ${refusals[0]}`);
+
+const login = await client.system.login(COMPANY, USER, PASSWORD);
 if (!client.transport.hasEncryptionKey) {
   throw new Error('login: the response carried no session key, so nothing after it can encrypt');
 }
-console.log(`✓ login — user ${login.userId ?? USER}, session key installed, expires ${login.expiredAt}`);
+if (login.company?.companyId?.toLowerCase() !== COMPANY.toLowerCase()) {
+  throw new Error(`login: expected the session in '${COMPANY}', got ${JSON.stringify(login.company)}`);
+}
+console.log(`✓ login — company ${login.company.companyId}, user ${login.userId ?? USER}, session key installed, expires ${login.expiredAt}`);
 
 // Encrypted by default now: RSA-unwrapped session key, AES-CBC-HMAC both ways.
 const schema = await client.system.getFormSchema(PROG_ID);
@@ -79,6 +105,11 @@ if (typeof schema.xml !== 'string' || !schema.xml.includes('<FormSchema')) {
   throw new Error(`getFormSchema: expected a FormSchema XML string, got ${JSON.stringify(schema).slice(0, 200)}`);
 }
 console.log(`✓ Encrypted getFormSchema('${PROG_ID}') — ${schema.xml.length} characters of XML`);
+
+// Company data straight after sign-in: the session is already in its company.
+const { table } = await client.form(PROG_ID).getList();
+if (!table) throw new Error(`getList of '${PROG_ID}': the response carried no table`);
+console.log(`✓ Encrypted getList('${PROG_ID}') — ${table.rows.length} rows`);
 
 // A progId with no stored schema must come back as a message for the caller, not as a server error.
 const missingProgId = `NoSuchForm${crypto.randomUUID().replaceAll('-', '')}`;
