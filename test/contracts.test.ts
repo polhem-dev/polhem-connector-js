@@ -13,11 +13,13 @@ import type { Contracts } from '../src/index.js';
 describe('API contract', () => {
   it('describes the login request with the properties the server reads', () => {
     const request: Contracts.LoginRequest = {
+      companyId: 'DEMO',
       userId: 'demo',
       password: 'secret',
       clientPublicKey: '-----BEGIN PUBLIC KEY-----\n…\n-----END PUBLIC KEY-----\n',
     };
 
+    expect(request.companyId).toBe('DEMO');
     expect(request.userId).toBe('demo');
   });
 
@@ -44,8 +46,12 @@ describe('API contract', () => {
   });
 
   it('types dictionaries as records keyed by name', () => {
-    const response: Contracts.EnterCompanyResponse = { capabilities: { Employee: 'Read' } };
-    expect(response.capabilities?.['Employee']).toBe('Read');
+    const response: Contracts.LoginResponse = {
+      capabilities: { HumanResources: 'Read' },
+      programCapabilities: { Employee: 'Read' },
+    };
+    expect(response.capabilities?.['HumanResources']).toBe('Read');
+    expect(response.programCapabilities?.['Employee']).toBe('Read');
   });
 
   it('types an object-typed member as the discriminated envelope', () => {

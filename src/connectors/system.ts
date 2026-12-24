@@ -1,5 +1,9 @@
 import { decryptSessionKey, generateHandshakeKeyPair } from '../crypto/rsa.js';
-import { PayloadFormat, type PayloadFormatValue } from '../transport/envelope.js';
+import {
+  AuthenticationRequiredError,
+  PayloadFormat,
+  type PayloadFormatValue,
+} from '../transport/envelope.js';
 import type { JsonRpcTransport } from '../transport/client.js';
 import { WireTypeNames } from '../contracts/type-names.js';
 import type * as Contracts from '../contracts/messages.js';
@@ -48,19 +52,47 @@ export class SystemConnector {
   }
 
   /**
-   * Signs in, completing the RSA handshake and installing the session on the transport.
+   * Signs in to a company, completing the RSA handshake and installing the session on the transport.
+   *
+   * The session belongs to that company for its lifetime; to work in another one, sign out and sign in
+   * again. The response carries the `company`, the user's `capabilities` and `programCapabilities` in
+   * it, and `userRowId` and `employeeRowId`, the row ids of the signed-in user and of the employee
+   * linked to them, which a list condition uses for "me"; `employeeRowId` is absent when no employee is
+   * linked. Decide which commands of a form to offer from `programCapabilities`, keyed by ProgId: it
+   * holds what the server will allow, and lists only forms with at least one action. `capabilities` is
+   * keyed by permission model.
+   *
+   * NOTE: a value of either map names every action, joined by a comma and a space (`'Read, Update'`),
+   * although its type lists only single names. Test it with `value?.split(', ').includes('Update')`,
+   * never with `===`.
+   *
+   * An unknown or disabled company fails with the same error as a wrong password. Needs framework
+   * 1.17.0 or later.
    *
    * The private key never leaves this call: the server wraps the session key with the public half,
    * and the unwrapped result goes straight onto the transport so subsequent calls can encrypt.
    * From here on, `execute` defaults to `Encrypted`.
+   *
+   * @throws When an argument is missing.
    */
-  async login(userId: string, password: string): Promise<Contracts.LoginResponse> {
+  async login(
+    companyId: string,
+    userId: string,
+    password: string,
+  ): Promise<Contracts.LoginResponse> {
+    // WARNING: before framework 1.17.0 this took `(userId, password)`. An untyped caller still
+    // passing two arguments would send the password as the user id, which the server writes to its
+    // sign-in log, so the call is refused before anything is sent.
+    if (companyId === undefined || userId === undefined || password === undefined) {
+      throw new Error('login takes a company id, a user id and a password.');
+    }
+
     const { publicKeyPem, privateKey } = await generateHandshakeKeyPair();
 
     // Encoded rather than Encrypted: there is no session key yet — that is what this call fetches.
     const response = await this.#transport.execute<Contracts.LoginResponse>(
       'System.Login',
-      { userId, password, clientPublicKey: publicKeyPem } satisfies Contracts.LoginRequest,
+      { companyId, userId, password, clientPublicKey: publicKeyPem } satisfies Contracts.LoginRequest,
       { format: PayloadFormat.Encoded, typeName: WireTypeNames.LoginRequest },
     );
 
@@ -68,19 +100,26 @@ export class SystemConnector {
     if (!response.accessToken) {
       throw new Error('The login response carried no access token.');
     }
+    // Unwrapped before the transport changes, so a failure leaves the previous session whole rather
+    // than pairing the new token with the previous key.
+    const sessionKey = response.apiEncryptionKey
+      ? await decryptSessionKey(response.apiEncryptionKey, privateKey)
+      : undefined;
+    this.#transport.clearSession();
     this.#transport.accessToken = response.accessToken;
-    if (response.apiEncryptionKey) {
-      this.#transport.setEncryptionKey(
-        await decryptSessionKey(response.apiEncryptionKey, privateKey),
-      );
-    }
+    if (sessionKey) this.#transport.setEncryptionKey(sessionKey);
     this.#timeZone = response.timeZone || 'UTC';
     this.#culture = response.culture || undefined;
 
     return response;
   }
 
-  /** Signs out and clears the session state this connector installed. */
+  /**
+   * Signs out and clears the session state this connector installed.
+   *
+   * A session the server already ended, because it expired for example, counts as signed out: the call
+   * returns an empty response instead of throwing.
+   */
   async logout(): Promise<Contracts.LogoutResponse> {
     try {
       return await this.#call<Contracts.LogoutResponse>(
@@ -88,6 +127,9 @@ export class SystemConnector {
         {} satisfies Contracts.LogoutRequest,
         WireTypeNames.LogoutRequest,
       );
+    } catch (error) {
+      if (error instanceof AuthenticationRequiredError) return {};
+      throw error;
     } finally {
       // Cleared even when the call fails: the session is gone from this client's point of view
       // either way, and keeping a token that may already be void only produces confusing errors.
@@ -107,26 +149,22 @@ export class SystemConnector {
   }
 
   /**
-   * Enters a company, scoping subsequent calls to its data.
+   * Changes the signed-in user's own password.
    *
-   * Since framework 1.16.0 the response also carries `userRowId` and `employeeRowId`, the row ids of
-   * the signed-in user and of the employee linked to them, which a list condition uses for "me".
-   * Either is absent when the server has none to give.
+   * The calling session goes on; the server ends the account's other sessions. A wrong current
+   * password and a new one that is too short or too long come back as a `UserMessage` error, and
+   * wrong ones count towards a lockout. Available since framework 1.17.0.
    */
-  async enterCompany(companyId: string): Promise<Contracts.EnterCompanyResponse> {
-    return this.#call<Contracts.EnterCompanyResponse>(
-      'EnterCompany',
-      { companyId } satisfies Contracts.EnterCompanyRequest,
-      WireTypeNames.EnterCompanyRequest,
-    );
-  }
-
-  /** Leaves the current company. */
-  async leaveCompany(): Promise<Contracts.LeaveCompanyResponse> {
-    return this.#call<Contracts.LeaveCompanyResponse>(
-      'LeaveCompany',
-      {} satisfies Contracts.LeaveCompanyRequest,
-      WireTypeNames.LeaveCompanyRequest,
+  async changePassword(
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<Contracts.ChangePasswordResponse> {
+    return this.#call<Contracts.ChangePasswordResponse>(
+      'ChangePassword',
+      { currentPassword, newPassword } satisfies Contracts.ChangePasswordRequest,
+      WireTypeNames.ChangePasswordRequest,
+      // The server refuses this call as Plain, the default when a session has no key.
+      this.#transport.hasEncryptionKey ? PayloadFormat.Encrypted : PayloadFormat.Encoded,
     );
   }
 

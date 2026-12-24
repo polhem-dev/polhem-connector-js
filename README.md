@@ -72,17 +72,50 @@ import { PolhemClient } from '@polhem/connector';
 
 const client = new PolhemClient({ endpoint: 'https://host/api', apiKey: '…' });
 
-// Signs in, completes the RSA handshake, and installs the session key.
+// Signs in to a company, completes the RSA handshake, and installs the session key.
 // Every call after this encrypts without being asked.
-await client.system.login('demo', 'secret');
-
-// Form data belongs to a company, so enter one before calling a form.
-await client.system.enterCompany('DEMO');
+const { company, programCapabilities } = await client.system.login('DEMO', 'demo', 'secret');
 
 const employees = await client.form('Employee').getList({ selectFields: 'sys_id,sys_name' });
 
 await client.system.logout();
 ```
+
+### Upgrading to framework 1.17.0
+
+**Breaking change.** This version of the package needs framework 1.17.0 or later, and framework 1.17.0 needs this
+version of the package: sign-in changed on the wire, so upgrade the client and the server together.
+
+| Before | Now |
+|--------|-----|
+| `login(userId, password)`, then `enterCompany(companyId)` | `login(companyId, userId, password)` |
+| The `enterCompany` response | The `login` response, which carries `company`, `capabilities`, `programCapabilities`, `userRowId` and `employeeRowId` |
+| `enterCompany(otherCompanyId)` to switch companies | `logout()`, then `login(otherCompanyId, userId, password)` |
+| `leaveCompany()` | `logout()` |
+
+`programCapabilities` maps each ProgId to the actions the user may use on that form; decide which commands to show
+from it. A form it does not list allows nothing. `capabilities` is keyed by permission model instead. A value names
+every action in one string, such as `'Read, Update'`, although its type lists only single names, so test it like this:
+
+```ts
+const canUpdate = programCapabilities?.['Employee']?.split(', ').includes('Update') ?? false;
+```
+
+A session belongs to one company for its lifetime, so a sign-in screen asks for the company together with the user id
+and the password. Sign out before signing in to another company: `login` alone replaces the session in this client,
+but the previous one stays valid on the server until it expires. `logout` also succeeds when the session has already
+expired.
+
+An unknown or disabled company fails with the same error as a wrong password, on purpose: a caller cannot learn which
+companies exist. The server takes the company id and the user id as they are stored, apart from letter case, so
+remove the spaces around what the user typed before calling `login`.
+
+Framework 1.17.0 also refuses a save that carries a detail row without its master row. Send the whole data set
+`getData` returned, the unchanged master included, and pass `master` to `addRow`.
+
+The framework's deployment operator accounts belong to no company; this package has no calls for them.
+
+### Filters and queries
 
 A filter is a tree of `FilterGroup` and `FilterCondition` nodes, told apart by `kind`. Values inside a
 condition are `object`-typed on the server, so an unmarked decimal arrives there as a string; the `wire`
@@ -120,8 +153,9 @@ framework. An optional member may be absent on the wire, and absent means the .N
 Since framework 1.16.0 a form also keeps saved queries: `getUserQueries`, `saveUserQuery`, `deleteUserQuery` and
 `setDefaultUserQuery`. Each needs the form's Read permission, and only a query's creator may overwrite, rename or delete
 it. The server stores the `criteria` text as given; the framework's own list panes write and read it in their own
-format, so a query saved in another format is kept but those panes cannot apply it. `enterCompany` returns
-`userRowId` and `employeeRowId` for a condition on "me".
+format, so a query saved in another format is kept but those panes cannot apply it. `login` returns
+`userRowId` and `employeeRowId` for a condition on "me"; `employeeRowId` is absent when no employee is linked to the
+user.
 
 ### Tables and data sets
 
@@ -248,12 +282,16 @@ try {
   await client.form('Employee').getList();
 } catch (error) {
   if (error instanceof AuthenticationRequiredError) {
-    await client.system.login(userId, password); // replaces the token and the session key
+    await client.system.login(companyId, userId, password); // replaces the token and the session key
   } else {
     throw error;
   }
 }
 ```
+
+`client.system.changePassword(currentPassword, newPassword)` changes the signed-in user's own password. The calling
+session goes on, and the server ends the account's other sessions. A wrong current password, or a new one the server
+does not accept, comes back as a `JsonRpcError` with the code `UserMessage` and a message to show the user.
 
 A rejection at the server's HTTP gate (a missing or invalid API key, a malformed `Authorization`
 header) is also a `JsonRpcError`, with `httpStatus` set to the status it came with. It is not an
@@ -311,7 +349,8 @@ signed-in session (`-32602`). Leave the switch off for deployments this client t
 ## Examples
 
 [`examples/`](examples/README.md) has a Node program and a browser page that sign in to the framework's
-QuickStart.Server, list a form, and create, change and delete a record with master and detail rows.
+QuickStart.Server, list a form, and create, change and delete a record with master and detail rows. No server on framework 1.17.0 has the
+form they use, so for now they are code to read rather than to run.
 
 ## Development
 
@@ -336,11 +375,11 @@ committed here**; a copy would be a second authority for the wire format, and it
 ### Testing against a real backend
 
 This repository contains no server. To exercise the connector end to end, start the framework's
-quick-start host from the [polhem](https://github.com/polhem-dev/polhem) repository:
+Northwind host from the [polhem](https://github.com/polhem-dev/polhem) repository:
 
 ```sh
 # terminal 1 — in the polhem checkout
-dotnet run --project samples/QuickStart.Server
+dotnet run --project apps/Polhem.Northwind/Polhem.Northwind.Server
 
 # terminal 2 — here
 npm run smoke
@@ -348,9 +387,11 @@ npm run smoke
 
 `npm run smoke` first calls `System.Ping` as a Plain payload, encoded through the JSON codec, and
 through the typed `client.system.ping()`. It then checks that an authenticated call before sign-in
-fails with `AuthenticationRequiredError`, signs in as the sample's `demo` / `demo` user (the RSA
-handshake), reads a form schema over an **encrypted** call, checks that a progId with no schema is
-answered with a `UserMessage` error naming it, signs out, and checks that the old token is refused. Environment variables for another host are listed at the top of `scripts/smoke.mjs`.
+fails with `AuthenticationRequiredError` and that an unknown company is refused like wrong credentials,
+signs in to the company `northwind` as Northwind's `demo` / `demo` user (the RSA handshake), reads a form
+schema and a list over **encrypted** calls, checks that a progId with no schema is answered with a
+`UserMessage` error naming it, signs out, and checks that the old token is refused. Environment
+variables for another host are listed at the top of `scripts/smoke.mjs`.
 
 Note that the unit tests do **not** need a server: wire compatibility is verified against fixed
 vectors produced by the .NET implementation, so `npm test` runs offline.

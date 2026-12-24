@@ -68,17 +68,48 @@ import { PolhemClient } from '@polhem/connector';
 
 const client = new PolhemClient({ endpoint: 'https://host/api', apiKey: '…' });
 
-// Signs in, completes the RSA handshake, and installs the session key.
+// Signs in to a company, completes the RSA handshake, and installs the session key.
 // Every call after this encrypts without being asked.
-await client.system.login('demo', 'secret');
-
-// Form data belongs to a company, so enter one before calling a form.
-await client.system.enterCompany('DEMO');
+const { company, programCapabilities } = await client.system.login('DEMO', 'demo', 'secret');
 
 const employees = await client.form('Employee').getList({ selectFields: 'sys_id,sys_name' });
 
 await client.system.logout();
 ```
+
+### 升級到框架 1.17.0
+
+**破壞性變更。** 這一版套件需要框架 1.17.0 以上，框架 1.17.0 也需要這一版套件：登入的 wire 格式改了，
+客戶端與伺服端要一起升級。
+
+| 之前 | 現在 |
+|------|------|
+| `login(userId, password)`，再呼叫 `enterCompany(companyId)` | `login(companyId, userId, password)` |
+| `enterCompany` 的回應 | `login` 的回應，帶有 `company`、`capabilities`、`programCapabilities`、`userRowId` 與 `employeeRowId` |
+| 以 `enterCompany(otherCompanyId)` 換公司 | 先 `logout()`，再 `login(otherCompanyId, userId, password)` |
+| `leaveCompany()` | `logout()` |
+
+`programCapabilities` 將每個 ProgId 對應到使用者在該表單上可用的動作，請依它決定要顯示哪些命令；沒有列出的表單
+就是不允許任何動作。`capabilities` 則是以權限模型為鍵的對應內容。值是把所有動作寫在一起的一個字串，例如
+`'Read, Update'`，但它的型別只列出單一名稱，所以請這樣判斷：
+
+```ts
+const canUpdate = programCapabilities?.['Employee']?.split(', ').includes('Update') ?? false;
+```
+
+session 從頭到尾只屬於一間公司，所以登入畫面要同時詢問公司、使用者帳號與密碼。
+登入另一間公司之前請先登出：只呼叫 `login` 會換掉這個客戶端的 session，但前一個 session 在伺服端到期之前仍然有效。
+session 已經過期時，`logout` 一樣會成功。
+
+公司不存在或已停用時，錯誤與密碼錯誤相同，這是刻意的：呼叫端無法藉此得知有哪些公司。除了大小寫以外，伺服端只接受與儲存內容相同的
+公司代碼與使用者帳號，所以呼叫 `login` 之前，請先移除使用者輸入前後的空白。
+
+框架 1.17.0 也會拒絕帶有明細列、卻沒有其主檔列的存檔。請送出 `getData` 回傳的整個資料集，未變更的主檔也要包含在內，
+並在 `addRow` 傳入 `master`。
+
+框架的維運帳號不屬於任何公司；本套件沒有提供相關的呼叫。
+
+### 過濾條件與查詢
 
 filter 是由 `FilterGroup` 與 `FilterCondition` 節點組成的樹，以 `kind` 區分。condition 裡的值在伺服端是
 `object` 型別，所以沒標記的 decimal 在伺服端是字串；`wire` 輔助函式用來標記 JavaScript 分辨不出來的型別：
@@ -111,7 +142,8 @@ decimal，沒有辦法另外指定。
 自框架 1.16.0 起，表單也能保存查詢：`getUserQueries`、`saveUserQuery`、`deleteUserQuery` 與
 `setDefaultUserQuery`。每個都需要該表單的 Read 權限，且只有查詢的建立者可以覆寫、改名或刪除它。伺服器照原樣儲存
 `criteria` 文字；框架自己的清單查詢窗格以它們自己的格式讀寫，所以用其他格式儲存的查詢會被保留，但這些窗格無法套用。
-`enterCompany` 會回傳 `userRowId` 與 `employeeRowId`，供查詢條件中的「我」使用。
+`login` 會回傳 `userRowId` 與 `employeeRowId`，供查詢條件中的「我」使用；使用者沒有對應的員工時，不會有
+`employeeRowId`。
 
 ### 資料表與資料集
 
@@ -227,12 +259,16 @@ try {
   await client.form('Employee').getList();
 } catch (error) {
   if (error instanceof AuthenticationRequiredError) {
-    await client.system.login(userId, password); // replaces the token and the session key
+    await client.system.login(companyId, userId, password); // replaces the token and the session key
   } else {
     throw error;
   }
 }
 ```
+
+`client.system.changePassword(currentPassword, newPassword)` 變更登入者本人的密碼。發出呼叫的 session 繼續有效，
+伺服端會結束該帳號的其他 session。目前的密碼錯誤，或伺服端不接受新密碼時，會得到 code 為 `UserMessage` 的
+`JsonRpcError`，其訊息可直接顯示給使用者。
 
 在伺服端 HTTP 閘門被拒絕（API key 缺少或無效、`Authorization` header 格式錯誤）也是 `JsonRpcError`，
 其 `httpStatus` 為回應的 HTTP 狀態碼。它不是 `AuthenticationRequiredError`：重新登入也會以同樣方式被拒絕。
@@ -283,7 +319,7 @@ Encrypted 呼叫（包括 `login`）會以 `-32005`（`JsonRpcErrorCode.ReplayRe
 ## 範例
 
 [`examples/`](examples/README.zh-TW.md) 有一支 Node 程式與一個瀏覽器頁面，登入框架的 QuickStart.Server、列出表單，
-並新增、修改、刪除一筆含主檔與明細的資料。
+並新增、修改、刪除一筆含主檔與明細的資料。框架 1.17.0 的伺服端都沒有它們使用的表單，所以目前只能閱讀，無法執行。
 
 ## 開發
 
@@ -305,19 +341,20 @@ npm run contracts:check  # 同步進來的 API 合約仍與框架一致
 ### 對真實後端測試
 
 本 repo 不含伺服端。要端到端驗證 connector，請啟動 [polhem](https://github.com/polhem-dev/polhem)
-repo 的 quick-start host：
+repo 的 Northwind host：
 
 ```sh
 # 終端機 1 — 在 polhem 的 checkout 裡
-dotnet run --project samples/QuickStart.Server
+dotnet run --project apps/Polhem.Northwind/Polhem.Northwind.Server
 
 # 終端機 2 — 在這裡
 npm run smoke
 ```
 
 `npm run smoke` 先呼叫 `System.Ping`：以 Plain payload、經 JSON codec 編碼、以及透過具型別的
-`client.system.ping()`。接著確認登入前的需驗證呼叫會以 `AuthenticationRequiredError` 失敗，以範例的
-`demo` / `demo` 使用者登入（RSA 交握），透過**加密**呼叫讀取表單 schema，確認讀取不存在的 progId
+`client.system.ping()`。接著確認登入前的需驗證呼叫會以 `AuthenticationRequiredError` 失敗，
+以及不存在的公司會和帳密錯誤一樣被拒絕，以 Northwind 的 `demo` / `demo` 使用者登入公司 `northwind`（RSA 交握），
+透過**加密**呼叫讀取表單 schema 與清單，確認讀取不存在的 progId
 會收到指名該 progId 的 `UserMessage` 錯誤，登出，並確認舊 token 會被拒絕。
 指向其他 host 的環境變數列在 `scripts/smoke.mjs` 開頭。
 

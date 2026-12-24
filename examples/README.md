@@ -6,16 +6,19 @@ Two small programs that use this package the way an application would: one for N
 the same walk-through, in [`demo.mjs`](demo.mjs):
 
 1. `System.Ping`, without signing in.
-2. Sign in, which installs the session key; every call after it is encrypted.
-3. Enter a company, which form calls need.
-4. List the `Staff` form.
-5. Create a staff record with a phone number, read it back, rename it and add a second phone, then delete it, so the
+2. Sign in to a company, which installs the session key; every call after it is encrypted.
+3. List the `Staff` form.
+4. Create a staff record with a phone number, read it back, rename it and add a second phone, then delete it, so the
    demo database stays as it was.
 
 They import `@polhem/connector` by name, which resolves to this repository's build, so the code reads as it would in
 your own project.
 
 ## Start a server
+
+> **No supported server has the `Staff` form at the moment.** The framework removed QuickStart.Server in 1.12.0, and this
+> package needs 1.17.0 or later, so the steps below do not work until the examples move to another host. The code still
+> shows how the calls fit together, and CI type-checks it.
 
 The examples talk to the framework's QuickStart.Server, which signs in `demo` / `demo` and has the `Staff` form. Use
 the framework release this package is verified against, the tag in [`scripts/framework-ref.mjs`](../scripts/framework-ref.mjs):
