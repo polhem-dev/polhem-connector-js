@@ -349,7 +349,8 @@ signed-in session (`-32602`). Leave the switch off for deployments this client t
 ## Examples
 
 [`examples/`](examples/README.md) has a Node program and a browser page that sign in to the framework's
-QuickStart.Server, list a form, and create, change and delete a record with master and detail rows.
+QuickStart.Server, list a form, and create, change and delete a record with master and detail rows. No server on framework 1.17.0 has the
+form they use, so for now they are code to read rather than to run.
 
 ## Development
 

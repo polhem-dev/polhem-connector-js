@@ -319,7 +319,7 @@ Encrypted 呼叫（包括 `login`）會以 `-32005`（`JsonRpcErrorCode.ReplayRe
 ## 範例
 
 [`examples/`](examples/README.zh-TW.md) 有一支 Node 程式與一個瀏覽器頁面，登入框架的 QuickStart.Server、列出表單，
-並新增、修改、刪除一筆含主檔與明細的資料。
+並新增、修改、刪除一筆含主檔與明細的資料。框架 1.17.0 的伺服端都沒有它們使用的表單，所以目前只能閱讀，無法執行。
 
 ## 開發
 
