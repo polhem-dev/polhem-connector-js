@@ -381,8 +381,9 @@ npm run smoke
 through the typed `client.system.ping()`. It then checks that an authenticated call before sign-in
 fails with `AuthenticationRequiredError` and that an unknown company is refused like wrong credentials,
 signs in to the company `northwind` as Northwind's `demo` / `demo` user (the RSA handshake), reads a form
-schema and a list over **encrypted** calls, checks that a progId with no schema is
-answered with a `UserMessage` error naming it, signs out, and checks that the old token is refused. Environment variables for another host are listed at the top of `scripts/smoke.mjs`.
+schema and a list over **encrypted** calls, checks that a progId with no schema is answered with a
+`UserMessage` error naming it, signs out, and checks that the old token is refused. Environment
+variables for another host are listed at the top of `scripts/smoke.mjs`.
 
 Note that the unit tests do **not** need a server: wire compatibility is verified against fixed
 vectors produced by the .NET implementation, so `npm test` runs offline.
