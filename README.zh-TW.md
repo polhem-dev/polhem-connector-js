@@ -90,13 +90,19 @@ await client.system.logout();
 | `leaveCompany()` | `logout()` |
 
 `programCapabilities` 將每個 ProgId 對應到使用者在該表單上可用的動作，請依它決定要顯示哪些命令；沒有列出的表單
-就是不允許任何動作。`capabilities` 則是以權限模型為鍵的對應內容。
+就是不允許任何動作。`capabilities` 則是以權限模型為鍵的對應內容。值是把所有動作寫在一起的一個字串，例如
+`'Read, Update'`，但它的型別只列出單一名稱，所以請這樣判斷：
+
+```ts
+const canUpdate = programCapabilities?.['Employee']?.split(', ').includes('Update') ?? false;
+```
 
 session 從頭到尾只屬於一間公司，所以登入畫面要同時詢問公司、使用者帳號與密碼。
 登入另一間公司之前請先登出：只呼叫 `login` 會換掉這個客戶端的 session，但前一個 session 在伺服端到期之前仍然有效。
+session 已經過期時，`logout` 一樣會成功。
 
 公司不存在或已停用時，錯誤與密碼錯誤相同，這是刻意的：呼叫端無法藉此得知有哪些公司。除了大小寫以外，伺服端只接受與儲存內容相同的
-使用者帳號，所以呼叫 `login` 之前，請先移除使用者輸入前後的空白。
+公司代碼與使用者帳號，所以呼叫 `login` 之前，請先移除使用者輸入前後的空白。
 
 框架 1.17.0 也會拒絕帶有明細列、卻沒有其主檔列的存檔。請送出 `getData` 回傳的整個資料集，未變更的主檔也要包含在內，
 並在 `addRow` 傳入 `master`。
@@ -136,7 +142,8 @@ decimal，沒有辦法另外指定。
 自框架 1.16.0 起，表單也能保存查詢：`getUserQueries`、`saveUserQuery`、`deleteUserQuery` 與
 `setDefaultUserQuery`。每個都需要該表單的 Read 權限，且只有查詢的建立者可以覆寫、改名或刪除它。伺服器照原樣儲存
 `criteria` 文字；框架自己的清單查詢窗格以它們自己的格式讀寫，所以用其他格式儲存的查詢會被保留，但這些窗格無法套用。
-`login` 會回傳 `userRowId` 與 `employeeRowId`，供查詢條件中的「我」使用。
+`login` 會回傳 `userRowId` 與 `employeeRowId`，供查詢條件中的「我」使用；使用者沒有對應的員工時，不會有
+`employeeRowId`。
 
 ### 資料表與資料集
 

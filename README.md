@@ -94,15 +94,21 @@ version of the package: sign-in changed on the wire, so upgrade the client and t
 | `leaveCompany()` | `logout()` |
 
 `programCapabilities` maps each ProgId to the actions the user may use on that form; decide which commands to show
-from it. A form it does not list allows nothing. `capabilities` holds the same per permission model.
+from it. A form it does not list allows nothing. `capabilities` is keyed by permission model instead. A value names
+every action in one string, such as `'Read, Update'`, although its type lists only single names, so test it like this:
+
+```ts
+const canUpdate = programCapabilities?.['Employee']?.split(', ').includes('Update') ?? false;
+```
 
 A session belongs to one company for its lifetime, so a sign-in screen asks for the company together with the user id
 and the password. Sign out before signing in to another company: `login` alone replaces the session in this client,
-but the previous one stays valid on the server until it expires.
+but the previous one stays valid on the server until it expires. `logout` also succeeds when the session has already
+expired.
 
 An unknown or disabled company fails with the same error as a wrong password, on purpose: a caller cannot learn which
-companies exist. The server takes the user id as it is stored, apart from letter case, so remove
-the spaces around what the user typed before calling `login`.
+companies exist. The server takes the company id and the user id as they are stored, apart from letter case, so
+remove the spaces around what the user typed before calling `login`.
 
 Framework 1.17.0 also refuses a save that carries a detail row without its master row. Send the whole data set
 `getData` returned, the unchanged master included, and pass `master` to `addRow`.
@@ -148,7 +154,8 @@ Since framework 1.16.0 a form also keeps saved queries: `getUserQueries`, `saveU
 `setDefaultUserQuery`. Each needs the form's Read permission, and only a query's creator may overwrite, rename or delete
 it. The server stores the `criteria` text as given; the framework's own list panes write and read it in their own
 format, so a query saved in another format is kept but those panes cannot apply it. `login` returns
-`userRowId` and `employeeRowId` for a condition on "me".
+`userRowId` and `employeeRowId` for a condition on "me"; `employeeRowId` is absent when no employee is linked to the
+user.
 
 ### Tables and data sets
 

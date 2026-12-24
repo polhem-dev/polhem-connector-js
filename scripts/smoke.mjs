@@ -71,10 +71,13 @@ try {
 
 // An unknown company is refused like a wrong password, so a caller cannot learn which companies exist.
 // The wrong password goes to a user id that does not exist, which keeps the real one clear of a lockout.
+// Both ids are well formed (a company id is at most 10 lowercase letters and digits, a user id at most
+// 20 characters), so the server looks them up instead of refusing their shape.
+const suffix = crypto.randomUUID().slice(0, 8);
 const refusals = [];
 for (const [companyId, userId] of [
-  [`no-such-company-${crypto.randomUUID()}`, USER],
-  [COMPANY, `no-such-user-${crypto.randomUUID()}`],
+  [`zz${suffix}`, USER],
+  [COMPANY, `nouser-${suffix}`],
 ]) {
   try {
     await client.system.login(companyId, userId, PASSWORD);

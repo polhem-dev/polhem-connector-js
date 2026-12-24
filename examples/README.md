@@ -16,6 +16,10 @@ your own project.
 
 ## Start a server
 
+> **No supported server has the `Staff` form at the moment.** The framework removed QuickStart.Server in 1.12.0, and this
+> package needs 1.17.0 or later, so the steps below do not work until the examples move to another host. The code still
+> shows how the calls fit together, and CI type-checks it.
+
 The examples talk to the framework's QuickStart.Server, which signs in `demo` / `demo` and has the `Staff` form. Use
 the framework release this package is verified against, the tag in [`scripts/framework-ref.mjs`](../scripts/framework-ref.mjs):
 

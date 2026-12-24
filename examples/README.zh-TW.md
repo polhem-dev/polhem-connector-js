@@ -13,6 +13,9 @@
 
 ## 啟動伺服端
 
+> **目前沒有任何支援的伺服端具有 `Staff` 表單。** 框架在 1.12.0 移除了 QuickStart.Server，而本套件需要 1.17.0 以上，
+> 所以在範例改用其他 host 之前，以下步驟無法執行。程式碼仍可用來了解各項呼叫如何搭配，CI 也會對它做型別檢查。
+
 範例連到框架的 QuickStart.Server，它允許以 `demo` / `demo` 登入，並且有 `Staff` 表單。請使用本套件驗證過的框架版本，
 也就是 [`scripts/framework-ref.mjs`](../scripts/framework-ref.mjs) 裡的 tag：
 

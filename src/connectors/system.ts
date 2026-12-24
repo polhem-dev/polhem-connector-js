@@ -1,5 +1,9 @@
 import { decryptSessionKey, generateHandshakeKeyPair } from '../crypto/rsa.js';
-import { PayloadFormat, type PayloadFormatValue } from '../transport/envelope.js';
+import {
+  AuthenticationRequiredError,
+  PayloadFormat,
+  type PayloadFormatValue,
+} from '../transport/envelope.js';
 import type { JsonRpcTransport } from '../transport/client.js';
 import { WireTypeNames } from '../contracts/type-names.js';
 import type * as Contracts from '../contracts/messages.js';
@@ -53,9 +57,14 @@ export class SystemConnector {
    * The session belongs to that company for its lifetime; to work in another one, sign out and sign in
    * again. The response carries the `company`, the user's `capabilities` and `programCapabilities` in
    * it, and `userRowId` and `employeeRowId`, the row ids of the signed-in user and of the employee
-   * linked to them, which a list condition uses for "me". Decide which commands of a form to offer from
-   * `programCapabilities`, keyed by ProgId: it holds what the server will allow, and lists only forms
-   * with at least one action. `capabilities` is keyed by permission model.
+   * linked to them, which a list condition uses for "me"; `employeeRowId` is absent when no employee is
+   * linked. Decide which commands of a form to offer from `programCapabilities`, keyed by ProgId: it
+   * holds what the server will allow, and lists only forms with at least one action. `capabilities` is
+   * keyed by permission model.
+   *
+   * NOTE: a value of either map names every action, joined by a comma and a space (`'Read, Update'`),
+   * although its type lists only single names. Test it with `value?.split(', ').includes('Update')`,
+   * never with `===`.
    *
    * An unknown or disabled company fails with the same error as a wrong password. Needs framework
    * 1.17.0 or later.
@@ -91,19 +100,26 @@ export class SystemConnector {
     if (!response.accessToken) {
       throw new Error('The login response carried no access token.');
     }
+    // Unwrapped before the transport changes, so a failure leaves the previous session whole rather
+    // than pairing the new token with the previous key.
+    const sessionKey = response.apiEncryptionKey
+      ? await decryptSessionKey(response.apiEncryptionKey, privateKey)
+      : undefined;
+    this.#transport.clearSession();
     this.#transport.accessToken = response.accessToken;
-    if (response.apiEncryptionKey) {
-      this.#transport.setEncryptionKey(
-        await decryptSessionKey(response.apiEncryptionKey, privateKey),
-      );
-    }
+    if (sessionKey) this.#transport.setEncryptionKey(sessionKey);
     this.#timeZone = response.timeZone || 'UTC';
     this.#culture = response.culture || undefined;
 
     return response;
   }
 
-  /** Signs out and clears the session state this connector installed. */
+  /**
+   * Signs out and clears the session state this connector installed.
+   *
+   * A session the server already ended, because it expired for example, counts as signed out: the call
+   * returns an empty response instead of throwing.
+   */
   async logout(): Promise<Contracts.LogoutResponse> {
     try {
       return await this.#call<Contracts.LogoutResponse>(
@@ -111,6 +127,9 @@ export class SystemConnector {
         {} satisfies Contracts.LogoutRequest,
         WireTypeNames.LogoutRequest,
       );
+    } catch (error) {
+      if (error instanceof AuthenticationRequiredError) return {};
+      throw error;
     } finally {
       // Cleared even when the call fails: the session is gone from this client's point of view
       // either way, and keeping a token that may already be void only produces confusing errors.

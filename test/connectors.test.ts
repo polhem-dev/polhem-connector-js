@@ -5,7 +5,7 @@ import { decodeDataTable } from '../src/data/data-table.js';
 import { setCell } from '../src/data/edit.js';
 import { WireTypeNames } from '../src/contracts/type-names.js';
 import type { JsonRpcRequest } from '../src/transport/envelope.js';
-import { PayloadDirection, PayloadFormat, buildPayload, restorePayload } from '../src/transport/envelope.js';
+import { JsonRpcErrorCode, PayloadDirection, PayloadFormat, buildPayload, restorePayload } from '../src/transport/envelope.js';
 
 const ENDPOINT = 'https://example.test/api';
 
@@ -220,6 +220,46 @@ describe('connectors', () => {
     // Keeping a token that may already be void only produces confusing errors later.
     expect(client.transport.accessToken).toBeNull();
     expect(client.transport.hasEncryptionKey).toBe(false);
+  });
+
+  it('treats a session the server already ended as signed out', async () => {
+    const { fn } = mockFetch((req) => ({
+      jsonrpc: '2.0',
+      id: req.id,
+      error: { code: JsonRpcErrorCode.Unauthorized, message: 'expired' },
+    }));
+    const client = clientWith(fn);
+    client.transport.accessToken = '11111111-2222-3333-4444-555555555555';
+
+    await expect(client.system.logout()).resolves.toEqual({});
+    expect(client.transport.accessToken).toBeNull();
+  });
+
+  it.each([
+    ['keeps the previous session when the new session key cannot be unwrapped', btoa('not a wrapped key'), true],
+    ['drops the previous session key when the login response carries none', undefined, false],
+  ])('%s', async (_name, apiEncryptionKey, keepsPrevious) => {
+    const { fn } = mockFetch(async (req) => ({
+      jsonrpc: '2.0',
+      id: req.id,
+      result: await buildPayload(
+        { accessToken: '99999999-2222-3333-4444-555555555555', apiEncryptionKey },
+        PayloadFormat.Encoded,
+        WireTypeNames.LoginResponse,
+      ),
+    }));
+    const client = clientWith(fn);
+    const previous = '11111111-2222-3333-4444-555555555555';
+    client.transport.accessToken = previous;
+    client.transport.setEncryptionKey(new Uint8Array(64));
+
+    const login = client.system.login('DEMO', 'demo', 'secret');
+    if (keepsPrevious) await expect(login).rejects.toThrow();
+    else await login;
+
+    // The token and the key always belong to the same session.
+    expect(client.transport.accessToken === previous).toBe(keepsPrevious);
+    expect(client.transport.hasEncryptionKey).toBe(keepsPrevious);
   });
 
   it('rejects a form connector without a progId', () => {
