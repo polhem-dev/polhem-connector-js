@@ -94,6 +94,30 @@ export type PermissionActions = 'None' | 'Create' | 'Read' | 'Update' | 'Delete'
 
 export type SortDirection = 'Asc' | 'Desc';
 
+export interface AccountCompanyAccess {
+  companyId?: string;
+  companyName?: string;
+  enabled?: boolean;
+  granted?: boolean;
+  isHeadCompany?: boolean;
+}
+
+export interface AddCompanyRequest {
+  administratorId?: string;
+  administratorName?: string;
+  administratorPassword?: string;
+  companyDatabaseId?: string;
+  companyId?: string;
+  companyName?: string;
+  parameters?: Parameter[];
+  tenantId?: string;
+}
+
+export interface AddCompanyResponse {
+  companyId?: string;
+  parameters?: Parameter[];
+}
+
 export interface AddOperatorRequest {
   operatorId?: string;
   operatorName?: string;
@@ -103,6 +127,17 @@ export interface AddOperatorRequest {
 
 export interface AddOperatorResponse {
   parameters?: Parameter[];
+}
+
+export interface AddTenantRequest {
+  parameters?: Parameter[];
+  tenantId?: string;
+  tenantName?: string;
+}
+
+export interface AddTenantResponse {
+  parameters?: Parameter[];
+  tenantId?: string;
 }
 
 export interface AllowedCurrencyItem {
@@ -163,12 +198,23 @@ export interface CompanyInfo {
   companyName?: string;
   customizeId?: string;
   defaultCurrency?: string;
+  isHeadCompany?: boolean;
+  isInGroup?: boolean;
   numberFormats?: NumberFormatItem[];
 }
 
 export interface CompanyListItem {
   companyId?: string;
   companyName?: string;
+}
+
+export interface CompanySummary {
+  companyDatabaseId?: string;
+  companyId?: string;
+  companyName?: string;
+  enabled?: boolean;
+  isHeadCompany?: boolean;
+  tenantId?: string;
 }
 
 export interface CreateApiKeyRequest {
@@ -357,6 +403,16 @@ export interface GetCommonConfigurationResponse {
   parameters?: Parameter[];
 }
 
+export interface GetCompanyAccessRequest {
+  parameters?: Parameter[];
+  rowId?: string;
+}
+
+export interface GetCompanyAccessResponse {
+  companies?: AccountCompanyAccess[];
+  parameters?: Parameter[];
+}
+
 export interface GetCrossCompanyApiAnomalyLogRequest {
   companyId?: string;
   fromUtc?: string;
@@ -453,6 +509,15 @@ export interface GetFormSchemaResponse {
   xml?: string;
 }
 
+export interface GetGroupAccountsRequest {
+  parameters?: Parameter[];
+}
+
+export interface GetGroupAccountsResponse {
+  accounts?: GroupAccountSummary[];
+  parameters?: Parameter[];
+}
+
 export interface GetLanguageRequest {
   lang?: string;
   namespace?: string;
@@ -525,6 +590,15 @@ export interface GetUserQueriesResponse {
   table?: DataTable;
 }
 
+export interface GroupAccountSummary {
+  accountEnabled?: boolean;
+  enabled?: boolean;
+  roleNames?: string[];
+  rowId?: string;
+  userId?: string;
+  userName?: string;
+}
+
 export interface ListApiKeysRequest {
   parameters?: Parameter[];
 }
@@ -532,6 +606,27 @@ export interface ListApiKeysRequest {
 export interface ListApiKeysResponse {
   apiKeys?: ApiKeySummary[];
   parameters?: Parameter[];
+}
+
+export interface ListCompaniesRequest {
+  parameters?: Parameter[];
+}
+
+export interface ListCompaniesResponse {
+  availableDatabaseIds?: string[];
+  companies?: CompanySummary[];
+  isMultiTenant?: boolean;
+  parameters?: Parameter[];
+}
+
+export interface ListTenantsRequest {
+  parameters?: Parameter[];
+}
+
+export interface ListTenantsResponse {
+  isMultiTenant?: boolean;
+  parameters?: Parameter[];
+  tenants?: TenantSummary[];
 }
 
 export interface LoginRequest {
@@ -631,6 +726,26 @@ export interface RecordFieldChange {
   tableName?: string;
 }
 
+export interface RenameCompanyRequest {
+  companyId?: string;
+  companyName?: string;
+  parameters?: Parameter[];
+}
+
+export interface RenameCompanyResponse {
+  parameters?: Parameter[];
+}
+
+export interface RenameTenantRequest {
+  parameters?: Parameter[];
+  tenantId?: string;
+  tenantName?: string;
+}
+
+export interface RenameTenantResponse {
+  parameters?: Parameter[];
+}
+
 export interface ResetOperatorPasswordRequest {
   operatorId?: string;
   parameters?: Parameter[];
@@ -721,6 +836,37 @@ export interface SetApiKeyExpiryResponse {
   sysId?: string;
 }
 
+export interface SetCompanyAccessRequest {
+  addedCompanyIds?: string[];
+  parameters?: Parameter[];
+  removedCompanyIds?: string[];
+  rowId?: string;
+}
+
+export interface SetCompanyAccessResponse {
+  parameters?: Parameter[];
+}
+
+export interface SetCompanyEnabledRequest {
+  companyId?: string;
+  enabled?: boolean;
+  parameters?: Parameter[];
+}
+
+export interface SetCompanyEnabledResponse {
+  parameters?: Parameter[];
+}
+
+export interface SetCompanyTenantRequest {
+  companyId?: string;
+  parameters?: Parameter[];
+  tenantId?: string;
+}
+
+export interface SetCompanyTenantResponse {
+  parameters?: Parameter[];
+}
+
 export interface SetDefaultUserQueryRequest {
   parameters?: Parameter[];
   rowId?: string;
@@ -731,7 +877,34 @@ export interface SetDefaultUserQueryResponse {
   parameters?: Parameter[];
 }
 
+export interface SetGroupAccountEnabledRequest {
+  enabled?: boolean;
+  parameters?: Parameter[];
+  rowId?: string;
+}
+
+export interface SetGroupAccountEnabledResponse {
+  parameters?: Parameter[];
+}
+
+export interface SetTenantHeadCompanyRequest {
+  headCompanyId?: string;
+  parameters?: Parameter[];
+  tenantId?: string;
+}
+
+export interface SetTenantHeadCompanyResponse {
+  parameters?: Parameter[];
+}
+
 export interface SortField {
   direction?: SortDirection;
   fieldName?: string;
+}
+
+export interface TenantSummary {
+  companyCount?: number;
+  headCompanyId?: string;
+  tenantId?: string;
+  tenantName?: string;
 }

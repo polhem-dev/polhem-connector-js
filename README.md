@@ -115,6 +115,13 @@ Framework 1.17.0 also refuses a save that carries a detail row without its maste
 
 The framework's deployment operator accounts belong to no company; this package has no calls for them.
 
+### Framework 1.18.0
+
+Framework 1.18.0 only adds to the wire, so this version of the package works with 1.17.0 and 1.18.0 servers. From a 1.18.0
+server, the `company` of the `login` response also carries `isInGroup` and `isHeadCompany`, which say whether the
+company belongs to a company group and whether it is its head company. The messages for managing companies, tenants and
+the access of accounts in a group have contract types only; this package has no calls for them.
+
 ### Filters and queries
 
 A filter is a tree of `FilterGroup` and `FilterCondition` nodes, told apart by `kind`. Values inside a
